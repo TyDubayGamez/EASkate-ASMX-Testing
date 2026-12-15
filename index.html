@@ -95,7 +95,7 @@
         <div class="flex items-center gap-2">
           <label for="proxySelect" class="text-slate-500">Proxy:</label>
           <select id="proxySelect" class="bg-canvas text-slate-200 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-sky-400 cursor-pointer">
-            <option value="auto">Auto (try each until one works)</option>
+            <option value="auto">Auto (race all, fastest wins)</option>
           </select>
         </div>
         <span class="text-slate-500 sm:ml-auto">Public proxies can see your request and response. Don't send secrets.</span>
@@ -174,11 +174,15 @@
     // returns it over HTTPS with CORS headers, which gets around both
     // mixed-content blocking and missing Access-Control-Allow-Origin.
     const PROXIES = [
-      { name: 'My Worker',   build: (u) => 'https://sweet-king-87fe.nobodys2006.workers.dev/?url=' + encodeURIComponent(u) },
-      { name: 'allorigins',  build: (u) => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u) },
-      { name: 'corsproxy.io', build: (u) => 'https://corsproxy.io/?url=' + encodeURIComponent(u) },
-      { name: 'codetabs',    build: (u) => 'https://api.codetabs.com/v1/proxy/?quest=' + encodeURIComponent(u) },
-      { name: 'thingproxy',  build: (u) => 'https://thingproxy.freeboard.io/fetch/' + u }
+      { name: 'allorigins',      build: (u) => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u) },
+      { name: 'allorigins (json)', build: (u) => 'https://api.allorigins.win/get?url=' + encodeURIComponent(u),
+        parse: async (resp) => { const j = await resp.json(); return { status: (j.status && j.status.http_code) || 200, text: j.contents || '' }; } },
+      { name: 'corsproxy.io',    build: (u) => 'https://corsproxy.io/?url=' + encodeURIComponent(u) },
+      { name: 'codetabs',        build: (u) => 'https://api.codetabs.com/v1/proxy/?quest=' + encodeURIComponent(u) },
+      { name: 'thingproxy',      build: (u) => 'https://thingproxy.freeboard.io/fetch/' + u },
+      { name: 'cors.lol',        build: (u) => 'https://api.cors.lol/?url=' + encodeURIComponent(u) },
+      { name: 'yacdn',           build: (u) => 'https://yacdn.org/proxy/' + u },
+      { name: 'cors.eu.org',     build: (u) => 'https://cors.eu.org/' + u }
     ];
 
     PROXIES.forEach((p, i) => {
@@ -316,9 +320,10 @@
     /**
      * Fetch with a timeout so a dead proxy or dead server doesn't hang forever.
      */
-    async function fetchWithTimeout(url, ms = 15000) {
+    async function fetchWithTimeout(url, ms = 15000, extSignal = null) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), ms);
+      if (extSignal) extSignal.addEventListener('abort', () => controller.abort());
       try {
         return await fetch(url, { method: 'GET', mode: 'cors', cache: 'no-store', signal: controller.signal });
       } finally {
@@ -377,31 +382,55 @@
       let lastLabel = '';
       let success = null;
 
-      for (let i = 0; i < attempts.length; i++) {
-        const attempt = attempts[i];
-        setStatus({
-          level: 'loading',
-          badge: 'FETCHING',
-          message: `Requesting via ${attempt.label} (${i + 1}/${attempts.length})...`
+      setStatus({
+        level: 'loading',
+        badge: 'FETCHING',
+        message: attempts.length > 1
+          ? `Racing ${attempts.length} proxies, first good response wins...`
+          : `Requesting via ${attempts[0].label}...`
+      });
+
+      const raceController = new AbortController();
+      await new Promise((resolve) => {
+        let pending = attempts.length;
+        let settled = false;
+
+        const finishOne = () => { if (--pending === 0 && !settled) { settled = true; resolve(); } };
+
+        attempts.forEach((attempt) => {
+          (async () => {
+            const response = await fetchWithTimeout(attempt.url, 15000, raceController.signal);
+            let status = response.status;
+            let text;
+            if (attempt.parse) {
+              const parsed = await attempt.parse(response);
+              status = parsed.status;
+              text = parsed.text;
+            } else {
+              text = await response.text();
+            }
+            if (settled) return;
+            const ok = status >= 200 && status < 300;
+            if (ok && text.trim()) {
+              settled = true;
+              success = { response: { status }, text, label: attempt.label };
+              raceController.abort();   // cancel the slower proxies
+              resolve();
+              return;
+            }
+            lastResponse = { status };
+            lastText = text;
+            lastLabel = attempt.label;
+            log.push(`${attempt.label}: HTTP ${status}${ok ? ' (empty body)' : ''}`);
+            finishOne();
+          })().catch((err) => {
+            if (settled) return;
+            const reason = err && err.name === 'AbortError' ? 'timed out' : (err && err.message) || 'network error';
+            log.push(`${attempt.label}: ${reason}`);
+            finishOne();
+          });
         });
-
-        try {
-          const response = await fetchWithTimeout(attempt.url);
-          const text = await response.text();
-          lastResponse = response;
-          lastText = text;
-          lastLabel = attempt.label;
-
-          if (response.ok) {
-            success = { response, text, label: attempt.label };
-            break;
-          }
-          log.push(`${attempt.label}: HTTP ${response.status}${response.statusText ? ' ' + response.statusText : ''}`);
-        } catch (err) {
-          const reason = err && err.name === 'AbortError' ? 'timed out' : (err && err.message) || 'network error';
-          log.push(`${attempt.label}: ${reason}`);
-        }
-      }
+      });
 
       const elapsed = performance.now() - startTime;
 
