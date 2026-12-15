@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ASMX Endpoint Tester</title>
+  <!-- Load Inter font family for crisp UI legibility -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <!-- Load Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace']
+          },
+          colors: {
+            canvas: '#111318',
+            surface: '#181b22',
+            surfaceElevated: '#1f232d'
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Custom subtle scrollbar styling for dark slate surfaces */
+    ::-webkit-scrollbar {
+      width: 10px;
+      height: 10px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #111318;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #2a2f3c;
+      border-radius: 6px;
+      border: 2px solid #111318;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #3a4152;
+    }
+  </style>
+</head>
+<body class="bg-canvas text-slate-100 font-sans antialiased min-h-screen flex flex-col selection:bg-sky-500/30 selection:text-sky-200">
+
+  <!-- Frameless-style dark top header bar -->
+  <header class="w-full h-12 bg-[#0d0f14] border-b border-white/10 px-4 sm:px-6 flex items-center justify-between select-none sticky top-0 z-20">
+    <div class="flex items-center gap-3 min-w-0">
+      <!-- Decorative window dots for frameless utility aesthetic -->
+      <div class="hidden sm:flex items-center gap-1.5 mr-1" aria-hidden="true">
+        <span class="w-2.5 h-2.5 rounded-full bg-rose-500/70"></span>
+        <span class="w-2.5 h-2.5 rounded-full bg-amber-400/70"></span>
+        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400/70"></span>
+      </div>
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="inline-flex items-center justify-center w-6 h-6 rounded-md bg-sky-500/15 border border-sky-400/30 text-sky-400 text-xs font-mono font-semibold">
+          WS
+        </span>
+        <h1 class="text-sm font-semibold tracking-tight text-slate-100 truncate">
+          ASMX Endpoint Tester
+        </h1>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 text-xs text-slate-400">
+      <span id="protocolBadge" class="hidden md:inline-flex items-center px-2 py-0.5 rounded-md bg-surface border border-white/10 font-mono text-[11px] text-slate-300">
+        CLIENT FETCH
+      </span>
+    </div>
+  </header>
+
+  <!-- Main workspace container -->
+  <main class="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-6 flex flex-col gap-5">
+
+    <!-- Endpoint Input & Preset Card -->
+    <section aria-label="Endpoint Request Controls" class="bg-surface border border-white/10 rounded-xl p-4 sm:p-5 shadow-lg shadow-black/20 flex flex-col gap-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <label for="asmxUrlInput" class="text-xs font-semibold uppercase tracking-wider text-slate-400">
+          Target ASMX Endpoint URL
+        </label>
+
+        <!-- Quick preset buttons -->
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs text-slate-500 mr-0.5">Presets:</span>
+          <button
+            type="button"
+            data-preset="http://downloads.skate.online.ea.com/skate3/ws/SkateReel.asmx/GetContent?platformId=2&userId=789393&typeId=2"
+            class="preset-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-surfaceElevated hover:bg-white/10 text-slate-200 border border-white/10 hover:border-sky-400/40 transition-colors cursor-pointer"
+          >
+            SkateReel GetContent
+          </button>
+          <button
+            type="button"
+            data-preset="http://downloads.skate.online.ea.com/skate3/ws/SkateReel.asmx?WSDL"
+            class="preset-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-surfaceElevated hover:bg-white/10 text-slate-200 border border-white/10 hover:border-sky-400/40 transition-colors cursor-pointer"
+          >
+            SkateReel WSDL
+          </button>
+          <button
+            type="button"
+            data-preset="https://httpbin.org/xml"
+            class="preset-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-surfaceElevated hover:bg-white/10 text-slate-200 border border-white/10 hover:border-sky-400/40 transition-colors cursor-pointer"
+          >
+            Sample XML (HTTPS)
+          </button>
+        </div>
+      </div>
+
+      <!-- URL input + Fetch trigger -->
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+        <div class="relative flex-1 min-w-0">
+          <input
+            id="asmxUrlInput"
+            type="url"
+            spellcheck="false"
+            autocomplete="off"
+            value="http://downloads.skate.online.ea.com/skate3/ws/SkateReel.asmx/GetContent?platformId=2&userId=789393&typeId=2"
+            placeholder="http://downloads.skate.online.ea.com/skate3/ws/SkateReel.asmx/GetContent?platformId=2&userId=789393&typeId=2"
+            class="w-full bg-canvas text-slate-100 placeholder-slate-500 font-mono text-xs sm:text-sm px-3.5 py-3 rounded-xl border border-white/10 focus:outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-500/20 transition-all"
+          />
+        </div>
+
+        <button
+          id="fetchBtn"
+          type="button"
+          class="sm:w-auto w-full px-5 py-3 rounded-xl bg-sky-500 hover:bg-sky-400 active:bg-sky-500 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 shadow-md shadow-sky-500/20 transition-all cursor-pointer shrink-0"
+        >
+          <svg id="fetchIcon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 12h14" />
+            <path d="m12 5 7 7-7 7" />
+          </svg>
+          <span id="fetchBtnText">Fetch</span>
+        </button>
+      </div>
+
+      <!-- Status & Diagnostic Bar -->
+      <div id="statusBar" class="bg-canvas/90 border border-white/10 rounded-xl px-3.5 py-2.5 flex flex-col md:flex-row md:items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-slate-500 shrink-0"></span>
+          <span id="statusBadge" class="font-mono font-semibold px-2 py-0.5 rounded-md bg-surfaceElevated text-slate-300 border border-white/10 shrink-0">
+            IDLE
+          </span>
+          <span id="statusMessage" class="text-slate-300 truncate">
+            Ready to send browser request. Press Enter or click Fetch.
+          </span>
+        </div>
+
+        <div class="flex items-center gap-3 text-slate-400 font-mono shrink-0">
+          <span id="timingLabel">Time: -- ms</span>
+          <span id="sizeLabel">Size: --</span>
+        </div>
+      </div>
+
+      <!-- Contextual diagnostic hint box (shown when warnings or errors occur) -->
+      <div id="diagnosticHint" class="hidden rounded-xl border border-amber-400/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200 leading-relaxed">
+        <strong class="font-semibold text-amber-300">Browser Diagnostic Note:</strong>
+        <span id="diagnosticText"></span>
+      </div>
+    </section>
+
+    <!-- Response Viewer Section -->
+    <section aria-label="Response Output" class="flex-1 bg-surface border border-white/10 rounded-xl p-4 sm:p-5 shadow-lg shadow-black/20 flex flex-col gap-3.5 min-h-[380px]">
+      <!-- Toolbar: View Mode Toggle & Copy Output -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400 mr-1">
+            Response Output
+          </span>
+
+          <!-- Segmented toggle: Pretty vs Raw -->
+          <div class="inline-flex rounded-lg bg-canvas p-1 border border-white/10" role="group" aria-label="Response Formatting Mode">
+            <button
+              id="prettyViewBtn"
+              type="button"
+              class="px-3 py-1 rounded-md text-xs font-medium bg-surfaceElevated text-sky-300 border border-sky-400/30 transition-all cursor-pointer"
+            >
+              Pretty XML/JSON
+            </button>
+            <button
+              id="rawViewBtn"
+              type="button"
+              class="px-3 py-1 rounded-md text-xs font-medium text-slate-400 hover:text-slate-200 border border-transparent transition-all cursor-pointer"
+            >
+              Raw Response
+            </button>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button
+            id="clearBtn"
+            type="button"
+            class="px-3 py-1.5 rounded-lg text-xs font-medium bg-canvas hover:bg-surfaceElevated text-slate-300 border border-white/10 transition-colors cursor-pointer"
+          >
+            Clear
+          </button>
+          <button
+            id="copyBtn"
+            type="button"
+            class="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-surfaceElevated hover:bg-white/10 text-slate-100 border border-white/10 hover:border-sky-400/40 flex items-center gap-1.5 transition-all cursor-pointer"
+          >
+            <svg id="copyIcon" class="w-3.5 h-3.5 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+              <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+            </svg>
+            <span id="copyBtnText">Copy Output</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Large read-only output box -->
+      <div class="flex-1 flex flex-col min-h-[280px]">
+        <textarea
+          id="outputBox"
+          readonly
+          aria-label="Retrieved ASMX Response"
+          placeholder="Retrieved response data or diagnostic messages will appear here..."
+          class="flex-1 w-full min-h-[280px] sm:min-h-[340px] bg-canvas text-slate-100 placeholder-slate-600 font-mono text-xs sm:text-[13px] leading-relaxed p-4 rounded-xl border border-white/10 focus:outline-none focus:border-sky-400/60 resize-y"
+        ></textarea>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // DOM element references
+    const urlInput = document.getElementById('asmxUrlInput');
+    const fetchBtn = document.getElementById('fetchBtn');
+    const fetchBtnText = document.getElementById('fetchBtnText');
+    const fetchIcon = document.getElementById('fetchIcon');
+    const clearBtn = document.getElementById('clearBtn');
+    const copyBtn = document.getElementById('copyBtn');
+    const copyBtnText = document.getElementById('copyBtnText');
+    const prettyViewBtn = document.getElementById('prettyViewBtn');
+    const rawViewBtn = document.getElementById('rawViewBtn');
+    const outputBox = document.getElementById('outputBox');
+    const statusDot = document.getElementById('statusDot');
+    const statusBadge = document.getElementById('statusBadge');
+    const statusMessage = document.getElementById('statusMessage');
+    const timingLabel = document.getElementById('timingLabel');
+    const sizeLabel = document.getElementById('sizeLabel');
+    const diagnosticHint = document.getElementById('diagnosticHint');
+    const diagnosticText = document.getElementById('diagnosticText');
+    const protocolBadge = document.getElementById('protocolBadge');
+    const presetButtons = document.querySelectorAll('.preset-btn');
+
+    // Application state
+    const state = {
+      rawText: '',
+      prettyText: '',
+      viewMode: 'pretty', // 'pretty' | 'raw'
+      isLoading: false
+    };
+
+    // Update page protocol indicator on load
+    if (window.location.protocol === 'https:') {
+      protocolBadge.textContent = 'PAGE: HTTPS';
+      protocolBadge.classList.add('text-emerald-300');
+    } else {
+      protocolBadge.textContent = `PAGE: ${window.location.protocol.replace(':', '').toUpperCase()}`;
+    }
+
+    /**
+     * Format byte count into a readable string.
+     */
+    function formatBytes(bytes) {
+      if (bytes === 0) return '0 B';
+      if (!bytes || bytes < 0) return '--';
+      const units = ['B', 'KB', 'MB'];
+      const idx = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+      const val = bytes / Math.pow(1024, idx);
+      return `${val < 10 && idx > 0 ? val.toFixed(1) : Math.round(val)} ${units[idx]}`;
+    }
+
+    /**
+     * Pretty-print XML strings with clean indentation.
+     * Falls back to original text if parsing fails.
+     */
+    function prettyPrintXml(xmlString) {
+      try {
+        const cleaned = xmlString.trim().replace(/>\s+</g, '><');
+        const parser = new DOMParser();
+        const xmlDoc = parser.parseFromString(cleaned, 'application/xml');
+        const parseError = xmlDoc.querySelector('parsererror');
+        if (parseError) {
+          return null;
+        }
+
+        // Serialize and indent tags cleanly
+        const serializer = new XMLSerializer();
+        let formatted = serializer.serializeToString(xmlDoc);
+        formatted = formatted.replace(/(>)(<)(\/*)/g, '$1\n$2$3');
+
+        let indent = 0;
+        const tab = '  ';
+        return formatted
+          .split('\n')
+          .map((line) => {
+            const trimmed = line.trim();
+            if (!trimmed) return '';
+            // Closing tag decreases indent before rendering
+            if (/^<\/[^>]+>/.test(trimmed)) {
+              indent = Math.max(indent - 1, 0);
+              const lineOut = tab.repeat(indent) + trimmed;
+              return lineOut;
+            }
+            const lineOut = tab.repeat(indent) + trimmed;
+            // Opening tag (not self-closing, not declaration/comment, not immediately closed on same line)
+            if (
+              /^<[^!?/][^>]*>/.test(trimmed) &&
+              !/\/>$/.test(trimmed) &&
+              !/<[^>]+>.*<\/[^>]+>$/.test(trimmed)
+            ) {
+              indent += 1;
+            }
+            return lineOut;
+          })
+          .filter(Boolean)
+          .join('\n');
+      } catch (_err) {
+        return null;
+      }
+    }
+
+    /**
+     * Attempt to pretty-print JSON or XML; returns formatted string or original text.
+     */
+    function buildPrettyOutput(text) {
+      const trimmed = text.trim();
+      if (!trimmed) return '';
+
+      // 1. Try JSON first
+      if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+        try {
+          const parsedJson = JSON.parse(trimmed);
+          return JSON.stringify(parsedJson, null, 2);
+        } catch (_e) {
+          // Not valid JSON, continue to XML check
+        }
+      }
+
+      // 2. Try XML next
+      if (trimmed.startsWith('<')) {
+        const xmlFormatted = prettyPrintXml(trimmed);
+        if (xmlFormatted) {
+          return xmlFormatted;
+        }
+      }
+
+      return text;
+    }
+
+    /**
+     * Sync textarea with current view mode ('pretty' or 'raw').
+     */
+    function renderOutputBox() {
+      if (!state.rawText) {
+        return;
+      }
+      outputBox.value = state.viewMode === 'pretty' ? state.prettyText : state.rawText;
+    }
+
+    /**
+     * Switch between Pretty XML/JSON and Raw Response views.
+     */
+    function setViewMode(mode) {
+      state.viewMode = mode;
+      if (mode === 'pretty') {
+        prettyViewBtn.className = 'px-3 py-1 rounded-md text-xs font-medium bg-surfaceElevated text-sky-300 border border-sky-400/30 transition-all cursor-pointer';
+        rawViewBtn.className = 'px-3 py-1 rounded-md text-xs font-medium text-slate-400 hover:text-slate-200 border border-transparent transition-all cursor-pointer';
+      } else {
+        rawViewBtn.className = 'px-3 py-1 rounded-md text-xs font-medium bg-surfaceElevated text-sky-300 border border-sky-400/30 transition-all cursor-pointer';
+        prettyViewBtn.className = 'px-3 py-1 rounded-md text-xs font-medium text-slate-400 hover:text-slate-200 border border-transparent transition-all cursor-pointer';
+      }
+      renderOutputBox();
+    }
+
+    /**
+     * Update status indicator bar appearance.
+     */
+    function setStatus({ level = 'idle', badge = 'IDLE', message = '', elapsedMs = null, byteLength = null, hint = '' }) {
+      const palette = {
+        idle: {
+          dot: 'bg-slate-500',
+          badge: 'bg-surfaceElevated text-slate-300 border-white/10'
+        },
+        loading: {
+          dot: 'bg-sky-400 animate-pulse',
+          badge: 'bg-sky-500/15 text-sky-300 border-sky-400/30'
+        },
+        success: {
+          dot: 'bg-emerald-400',
+          badge: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30'
+        },
+        warn: {
+          dot: 'bg-amber-400',
+          badge: 'bg-amber-500/15 text-amber-300 border-amber-400/30'
+        },
+        error: {
+          dot: 'bg-rose-400',
+          badge: 'bg-rose-500/15 text-rose-300 border-rose-400/30'
+        }
+      };
+
+      const style = palette[level] || palette.idle;
+      statusDot.className = `w-2.5 h-2.5 rounded-full shrink-0 ${style.dot}`;
+      statusBadge.className = `font-mono font-semibold px-2 py-0.5 rounded-md border shrink-0 ${style.badge}`;
+      statusBadge.textContent = badge;
+      statusMessage.textContent = message;
+
+      timingLabel.textContent = typeof elapsedMs === 'number' ? `Time: ${Math.round(elapsedMs)} ms` : 'Time: -- ms';
+      sizeLabel.textContent = typeof byteLength === 'number' ? `Size: ${formatBytes(byteLength)}` : 'Size: --';
+
+      if (hint) {
+        diagnosticText.textContent = ` ${hint}`;
+        diagnosticHint.classList.remove('hidden');
+      } else {
+        diagnosticText.textContent = '';
+        diagnosticHint.classList.add('hidden');
+      }
+    }
+
+    /**
+     * Build helpful browser diagnostics when a fetch fails or hits mixed content / CORS.
+     */
+    function buildDiagnosticMessage(targetUrl, errorObj) {
+      const isHttpsPage = window.location.protocol === 'https:';
+      let targetIsHttp = false;
+      let targetHost = '';
+
+      try {
+        const parsed = new URL(targetUrl);
+        targetIsHttp = parsed.protocol === 'http:';
+        targetHost = parsed.host;
+      } catch (_e) {
+        // Ignore URL parse error here
+      }
+
+      const reasons = [];
+      if (isHttpsPage && targetIsHttp) {
+        reasons.push(
+          `Mixed Content: This page is loaded over HTTPS, while the target URL uses HTTP (${targetUrl}). Browsers often block or upgrade insecure HTTP subrequests from HTTPS pages.`
+        );
+      }
+      reasons.push(
+        `CORS / Network Block: Browsers block reading cross-origin responses from "${targetHost || 'the target host'}" unless the server returns permissive Access-Control-Allow-Origin headers, or if the endpoint is unreachable/offline.`
+      );
+
+      const detail = errorObj && errorObj.message ? ` (${errorObj.message})` : '';
+      return `${reasons.join(' ')}${detail}`;
+    }
+
+    /**
+     * Execute the fetch request against the entered ASMX URL.
+     */
+    async function executeFetch() {
+      if (state.isLoading) return;
+
+      const rawUrl = urlInput.value.trim();
+      if (!rawUrl) {
+        setStatus({
+          level: 'warn',
+          badge: 'EMPTY URL',
+          message: 'Please enter a valid ASMX endpoint URL before fetching.'
+        });
+        urlInput.focus();
+        return;
+      }
+
+      let parsedUrl;
+      try {
+        parsedUrl = new URL(rawUrl);
+        if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
+          throw new Error('Only http:// and https:// URLs are supported.');
+        }
+      } catch (err) {
+        setStatus({
+          level: 'error',
+          badge: 'INVALID URL',
+          message: err.message || 'The entered URL is not valid.',
+          hint: 'Make sure the URL starts with http:// or https://.'
+        });
+        return;
+      }
+
+      state.isLoading = true;
+      fetchBtn.disabled = true;
+      fetchBtnText.textContent = 'Fetching...';
+      fetchIcon.classList.add('animate-spin');
+
+      const startTime = performance.now();
+      setStatus({
+        level: 'loading',
+        badge: 'FETCHING',
+        message: `Requesting ${parsedUrl.href}...`
+      });
+
+      try {
+        const response = await fetch(parsedUrl.href, {
+          method: 'GET',
+          mode: 'cors',
+          cache: 'no-store'
+        });
+
+        const elapsed = performance.now() - startTime;
+        const responseText = await response.text();
+        const byteCount = new Blob([responseText]).size;
+
+        state.rawText = responseText;
+        state.prettyText = buildPrettyOutput(responseText);
+        renderOutputBox();
+
+        const isOk = response.ok;
+        const statusText = response.statusText ? ` ${response.statusText}` : '';
+
+        setStatus({
+          level: isOk ? 'success' : 'warn',
+          badge: `HTTP ${response.status}`,
+          message: isOk
+            ? `Received response (${response.status}${statusText}).`
+            : `Server responded with HTTP ${response.status}${statusText}.`,
+          elapsedMs: elapsed,
+          byteLength: byteCount,
+          hint: !isOk
+            ? 'The endpoint responded, but returned a non-2xx status code. Check the output box for any error body or SOAP/XML fault.'
+            : ''
+        });
+      } catch (err) {
+        const elapsed = performance.now() - startTime;
+        const diag = buildDiagnosticMessage(parsedUrl.href, err);
+
+        const diagnosticLog = [
+          `[FETCH FAILED]`,
+          `Target URL : ${parsedUrl.href}`,
+          `Page Origin: ${window.location.origin || window.location.protocol}`,
+          `Error      : ${err && err.name ? err.name : 'Error'}: ${err && err.message ? err.message : 'Network request failed'}`,
+          ``,
+          `Why this happens in a browser:`,
+          `1. CORS Policy: If the server does not send Access-Control-Allow-Origin headers allowing this origin, the browser blocks JS from reading the response even if the URL opens in a new tab.`,
+          `2. Mixed Content: Calling an http:// endpoint from an https:// page (such as GitHub Pages) can be blocked by the browser.`,
+          `3. Host / Endpoint Status: The server or route may be offline, timed out, or blocking automated/cross-origin requests.`
+        ].join('\n');
+
+        state.rawText = diagnosticLog;
+        state.prettyText = diagnosticLog;
+        outputBox.value = diagnosticLog;
+
+        setStatus({
+          level: 'error',
+          badge: 'BLOCKED / FAILED',
+          message: 'Browser request failed before a readable response was returned.',
+          elapsedMs: elapsed,
+          byteLength: new Blob([diagnosticLog]).size,
+          hint: diag
+        });
+      } finally {
+        state.isLoading = false;
+        fetchBtn.disabled = false;
+        fetchBtnText.textContent = 'Fetch';
+        fetchIcon.classList.remove('animate-spin');
+      }
+    }
+
+    /**
+     * Copy current output box text to clipboard with fallback support.
+     */
+    async function copyOutput() {
+      const textToCopy = outputBox.value;
+      if (!textToCopy) {
+        setStatus({
+          level: 'warn',
+          badge: 'NOTHING TO COPY',
+          message: 'Output box is currently empty.'
+        });
+        return;
+      }
+
+      let copied = false;
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(textToCopy);
+          copied = true;
+        }
+      } catch (_err) {
+        copied = false;
+      }
+
+      if (!copied) {
+        // Fallback for restricted or iframe contexts
+        outputBox.focus();
+        outputBox.select();
+        try {
+          copied = document.execCommand('copy');
+        } catch (_err) {
+          copied = false;
+        }
+        window.getSelection()?.removeAllRanges();
+      }
+
+      if (copied) {
+        const prevLabel = copyBtnText.textContent;
+        copyBtnText.textContent = 'Copied!';
+        copyBtn.classList.add('border-emerald-400/50', 'text-emerald-300');
+        setTimeout(() => {
+          copyBtnText.textContent = prevLabel;
+          copyBtn.classList.remove('border-emerald-400/50', 'text-emerald-300');
+        }, 1600);
+      }
+    }
+
+    /**
+     * Clear response output and reset status bar.
+     */
+    function clearOutput() {
+      state.rawText = '';
+      state.prettyText = '';
+      outputBox.value = '';
+      setStatus({
+        level: 'idle',
+        badge: 'IDLE',
+        message: 'Cleared output. Ready to send browser request.'
+      });
+    }
+
+    // Event listeners
+    fetchBtn.addEventListener('click', executeFetch);
+
+    urlInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        executeFetch();
+      }
+    });
+
+    presetButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const presetUrl = btn.getAttribute('data-preset') || '';
+        urlInput.value = presetUrl;
+        urlInput.focus();
+        setStatus({
+          level: 'idle',
+          badge: 'PRESET LOADED',
+          message: 'Preset URL loaded into input. Click Fetch or press Enter to test.'
+        });
+      });
+    });
+
+    prettyViewBtn.addEventListener('click', () => setViewMode('pretty'));
+    rawViewBtn.addEventListener('click', () => setViewMode('raw'));
+    copyBtn.addEventListener('click', copyOutput);
+    clearBtn.addEventListener('click', clearOutput);
+  </script>
+</body>
+</html>
